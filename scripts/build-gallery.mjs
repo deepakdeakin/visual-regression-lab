@@ -12,7 +12,7 @@
  *   node scripts/build-gallery.mjs [resultsDir] [outputDir] [linkHref] [linkLabel]
  */
 
-import { readdir, mkdir, copyFile, writeFile, stat } from 'node:fs/promises';
+import { readdir, mkdir, copyFile, writeFile, stat, open } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
 const RESULTS_DIR = process.argv[2] ?? 'test-results';
@@ -69,6 +69,27 @@ function groupComparisons(files) {
 const PROJECT_NAMES = new Set(['desktop', 'tablet', 'mobile']);
 
 /**
+ * Reads a PNG's dimensions from its IHDR header.
+ *
+ * Width and height sit at bytes 16–24 of every PNG, so this needs 24 bytes and
+ * no image library. The layout depends on the answer: a full-page screenshot
+ * and a single component are the same kind of artefact but need very different
+ * amounts of room.
+ */
+async function pngSize(path) {
+  try {
+    const handle = await open(path, 'r');
+    const buffer = Buffer.alloc(24);
+    await handle.read(buffer, 0, 24, 0);
+    await handle.close();
+
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  } catch {
+    return { width: 0, height: 0 };
+  }
+}
+
+/**
  * Derives a caption from the artefact path.
  *
  * Playwright truncates long test names and splices in a short hash, so the
@@ -111,6 +132,14 @@ for (const [index, comparison] of comparisons.entries()) {
 
   const { snapshot, spec, project } = titleFor(comparison.stem);
 
+  /* Three tall screenshots side by side give each about a third of the page,
+     which renders a 1280px-wide capture at roughly 38% — enough to see that
+     something changed, not what. Anything close to square or taller is laid
+     out one per row instead, so it renders near its natural size. Wide, short
+     component captures still read perfectly in a triptych. */
+  const { width, height } = await pngSize(join(OUTPUT_DIR, copied.diff));
+  const isTall = width > 0 && height / width > 0.9;
+
   cards.push(`
     <article class="card">
       <header class="card__head">
@@ -121,7 +150,7 @@ for (const [index, comparison] of comparisons.entries()) {
         </p>
       </header>
 
-      <div class="triptych">
+      <div class="triptych${isTall ? ' triptych--stacked' : ''}">
         ${copied.expected ? panel('Baseline', copied.expected) : ''}
         ${panel('Actual', copied.actual)}
         ${panel('Diff', copied.diff, 'is-diff')}
@@ -221,6 +250,9 @@ const html = `<!doctype html>
   .triptych {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 10px 18px 18px;
   }
+  /* Tall captures get the full width of the card, one per row. */
+  .triptych--stacked { grid-template-columns: 1fr; gap: 18px; }
+  .triptych--stacked .panel__image { max-height: 900px; }
   @media (max-width: 860px) { .triptych { grid-template-columns: 1fr; } }
   .panel { margin: 0; }
   .panel__label {
@@ -270,7 +302,7 @@ const html = `<!doctype html>
     ${link}
   </header>
   <main>
-    ${cards.length ? '<p class="hint">Tall screenshots are cropped to their top edge — click any image to open it at full size.</p>' : ''}
+    ${cards.length ? '<p class="hint">Full-page captures are shown one per row; component captures are shown side by side. Long images are cropped to their top edge — click any image to open it at full size.</p>' : ''}
     ${cards.length ? cards.join('\n') : empty}
   </main>
 <script>
