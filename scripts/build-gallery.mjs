@@ -66,15 +66,31 @@ function groupComparisons(files) {
   return [...comparisons.values()].filter((c) => c.files.diff && c.files.actual);
 }
 
+const PROJECT_NAMES = new Set(['desktop', 'tablet', 'mobile']);
+
+/**
+ * Derives a caption from the artefact path.
+ *
+ * Playwright truncates long test names and splices in a short hash, so the
+ * directory is not a recoverable sentence — an earlier version tried to
+ * prettify it back into prose and produced things like
+ * "components the … table 87cd4 t would legitimately change desktop".
+ *
+ * Only the parts that are reliable are shown: the spec file and the project.
+ * The snapshot filename is already the most meaningful label, so it stays as
+ * the heading.
+ */
 function titleFor(stem) {
   const parts = stem.split(sep);
   const snapshot = parts[parts.length - 1];
-  const testDir = parts[parts.length - 2] ?? '';
+  const tokens = (parts[parts.length - 2] ?? '').split('-').filter(Boolean);
 
-  return {
-    snapshot,
-    test: testDir.replace(/-/g, ' ').replace(/\s+\w{5,}\s+/, ' … '),
-  };
+  const project = PROJECT_NAMES.has(tokens[tokens.length - 1])
+    ? tokens[tokens.length - 1]
+    : '';
+  const spec = tokens[0] ?? '';
+
+  return { snapshot, spec, project };
 }
 
 const files = await walk(RESULTS_DIR);
@@ -93,13 +109,16 @@ for (const [index, comparison] of comparisons.entries()) {
     copied[kind] = `images/${name}`;
   }
 
-  const { snapshot, test } = titleFor(comparison.stem);
+  const { snapshot, spec, project } = titleFor(comparison.stem);
 
   cards.push(`
     <article class="card">
       <header class="card__head">
         <h2 class="card__title">${escapeHtml(snapshot)}.png</h2>
-        <p class="card__test">${escapeHtml(test)}</p>
+        <p class="card__test">
+          ${spec ? `<code>${escapeHtml(spec)}.spec.ts</code>` : ''}
+          ${project ? `<span class="tag">${escapeHtml(project)}</span>` : ''}
+        </p>
       </header>
 
       <div class="triptych">
@@ -113,10 +132,17 @@ for (const [index, comparison] of comparisons.entries()) {
 }
 
 function panel(label, src, modifier = '') {
+  /* Three full-page screenshots side by side leave each about a third of its
+     natural width, which is enough to see *that* something changed and not
+     enough to see *what*. The panel shows the top of the image at full width
+     and links to the original, rather than shrinking the whole thing. */
   return `
         <figure class="panel ${modifier}">
           <figcaption class="panel__label">${label}</figcaption>
-          <img class="panel__image" src="${src}" alt="${label} screenshot" loading="lazy">
+          <a class="panel__link" href="${src}" target="_blank" rel="noreferrer noopener"
+             title="Open the full-size ${label.toLowerCase()} screenshot">
+            <img class="panel__image" src="${src}" alt="${label} screenshot" loading="lazy">
+          </a>
         </figure>`;
 }
 
@@ -184,7 +210,7 @@ const html = `<!doctype html>
     display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px;
     background: var(--critical); color: #fff; font-size: 12.5px; font-weight: 600;
   }
-  main { max-width: 1320px; margin: 0 auto; padding: 22px 28px 60px; }
+  main { max-width: 1560px; margin: 0 auto; padding: 22px 28px 60px; }
   .card {
     background: var(--surface); border: 1px solid var(--border);
     border-radius: 14px; margin-bottom: 20px; overflow: hidden;
@@ -202,11 +228,21 @@ const html = `<!doctype html>
     letter-spacing: .05em; color: var(--ink-muted); margin-bottom: 6px;
   }
   .panel.is-diff .panel__label { color: var(--critical); }
+  .panel__link { display: block; position: relative; }
   .panel__image {
-    width: 100%; height: auto; display: block;
-    border: 1px solid var(--border); border-radius: 8px;
+    width: 100%; display: block;
+    max-height: 460px; object-fit: cover; object-position: top center;
+    border: 1px solid var(--border); border-radius: 8px; cursor: zoom-in;
     background: repeating-conic-gradient(#0000 0 25%, rgba(128,128,128,.10) 0 50%) 0 0/16px 16px;
   }
+  .panel__link:hover .panel__image { border-color: var(--accent); }
+  .tag {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 11.5px; color: var(--ink-secondary);
+  }
+  .card__test code { font-size: 12px; color: var(--ink-secondary); }
+  .hint { margin: 0 0 18px; font-size: 13px; color: var(--ink-secondary); }
   .wipe { border-top: 1px solid var(--border); }
   .wipe__summary {
     padding: 12px 18px; cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 550;
@@ -234,6 +270,7 @@ const html = `<!doctype html>
     ${link}
   </header>
   <main>
+    ${cards.length ? '<p class="hint">Tall screenshots are cropped to their top edge — click any image to open it at full size.</p>' : ''}
     ${cards.length ? cards.join('\n') : empty}
   </main>
 <script>
