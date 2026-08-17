@@ -1,0 +1,100 @@
+name: Visual Regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      inject_regression:
+        description: 'Serve the deliberately broken stylesheet, to demo a caught regression'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    name: Compare screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The job runs *inside* the Playwright image — the same container the
+    # committed baselines were produced in. Font rasterisation differs between
+    # operating systems and between distro font stacks, so pinning the renderer
+    # is what makes a committed baseline meaningful at all. Running the suite
+    # directly on the runner would diff thousands of pixels on every test for
+    # reasons that have nothing to do with the code.
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - name: Compare against the committed baselines
+        id: visual
+        run: npx playwright test
+        env:
+          CI: true
+          INJECT_REGRESSION: ${{ inputs.inject_regression && '1' || '' }}
+
+      - name: Build the diff gallery
+        # Built whether the comparison passed or failed: on a pass it records
+        # that nothing changed, on a failure it is the artefact worth reading.
+        if: ${{ !cancelled() }}
+        run: npm run gallery
+
+      - name: Upload the gallery
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: diff-gallery
+          path: gallery
+          retention-days: 14
+
+      - name: Upload changed screenshots
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-results
+          path: test-results
+          retention-days: 14
+
+      - name: Package the gallery for Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: gallery
+
+  publish:
+    name: Publish the gallery
+    needs: visual
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

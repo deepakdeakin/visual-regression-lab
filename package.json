@@ -1,0 +1,30 @@
+{
+  "name": "visual-regression-lab",
+  "version": "1.0.0",
+  "description": "Visual regression testing with Playwright: containerised baselines, component and full-page snapshots, and a published baseline/actual/diff gallery.",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "./scripts/docker-test.sh",
+    "test:update": "./scripts/docker-test.sh --update-snapshots",
+    "test:host": "playwright test",
+    "demo:regression": "INJECT_REGRESSION=1 ./scripts/docker-test.sh --project=desktop; node scripts/build-gallery.mjs",
+    "gallery": "node scripts/build-gallery.mjs",
+    "docs:images": "node scripts/build-docs-images.mjs",
+    "serve": "node scripts/serve.mjs",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^26.2.0",
+    "typescript": "^7.0.2"
+  },
+  "private": false
+}
