@@ -9,7 +9,7 @@
  *
  * Zero dependencies — reads the tree, copies the images, writes one HTML file.
  *
- *   node scripts/build-gallery.mjs [resultsDir] [outputDir]
+ *   node scripts/build-gallery.mjs [resultsDir] [outputDir] [linkHref] [linkLabel]
  */
 
 import { readdir, mkdir, copyFile, writeFile, stat } from 'node:fs/promises';
@@ -17,6 +17,8 @@ import { join, relative, sep } from 'node:path';
 
 const RESULTS_DIR = process.argv[2] ?? 'test-results';
 const OUTPUT_DIR = process.argv[3] ?? 'gallery';
+const LINK_HREF = process.argv[4] ?? '';
+const LINK_LABEL = process.argv[5] ?? '';
 
 /** Recursively collects every file under a directory. */
 async function walk(dir) {
@@ -144,6 +146,10 @@ const empty = `
     <p>Every screenshot matched its baseline. This gallery only has content when a comparison fails.</p>
   </div>`;
 
+const link = LINK_HREF
+  ? `<p class="topbar-link"><a href="${LINK_HREF}">${escapeHtml(LINK_LABEL)}</a></p>`
+  : '';
+
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -217,12 +223,15 @@ const html = `<!doctype html>
   }
   .empty { text-align: center; padding: 80px 20px; color: var(--ink-secondary); }
   .empty h2 { color: var(--ink); margin: 0 0 8px; }
+  .topbar-link { margin: 10px 0 0; font-size: 13.5px; }
+  .topbar-link a { color: var(--accent); font-weight: 550; }
 </style>
 </head>
 <body>
   <header class="top">
     <h1>Visual diff gallery${comparisons.length ? `<span class="count">${comparisons.length} changed</span>` : ''}</h1>
     <p>Baseline, actual and pixel diff for every screenshot that did not match.</p>
+    ${link}
   </header>
   <main>
     ${cards.length ? cards.join('\n') : empty}

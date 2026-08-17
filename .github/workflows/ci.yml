@@ -58,7 +58,21 @@ jobs:
         # Built whether the comparison passed or failed: on a pass it records
         # that nothing changed, on a failure it is the artefact worth reading.
         if: ${{ !cancelled() }}
-        run: npm run gallery
+        run: node scripts/build-gallery.mjs test-results gallery "demo/" "See a populated example →"
+
+      # A gallery of a healthy run is, correctly, empty. This second pass serves
+      # the deliberately broken stylesheet so the published site always carries
+      # a worked example of a caught regression at /demo/. It never gates: the
+      # comparison is expected to fail, which is the entire point.
+      - name: Build the worked example
+        if: ${{ !cancelled() }}
+        run: |
+          INJECT_REGRESSION=1 npx playwright test --project=desktop \
+            --output=demo-results || true
+          node scripts/build-gallery.mjs demo-results gallery/demo \
+            "../" "← Back to the latest run"
+        env:
+          CI: true
 
       - name: Upload the gallery
         if: ${{ !cancelled() }}

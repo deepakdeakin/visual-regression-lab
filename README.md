@@ -33,7 +33,10 @@ That serves the broken stylesheet, runs the desktop project, and builds the gall
 
 Every failed comparison becomes a card: baseline, actual, and the pixel diff, plus a slider to wipe between before and after. It is generated from Playwright's own artefacts by a [zero-dependency script](scripts/build-gallery.mjs) and published to GitHub Pages on every run.
 
-[**Open the live gallery →**](https://deepakdeakin.github.io/visual-regression-lab/)
+Two pages are published on every run:
+
+- [**The latest run**](https://deepakdeakin.github.io/visual-regression-lab/) — on a healthy build this is, correctly, empty
+- [**A worked example**](https://deepakdeakin.github.io/visual-regression-lab/demo/) — the injected regression above, with all nine diffs and the wipe slider
 
 ![The generated diff gallery](docs/gallery-preview.png)
 
